@@ -50,7 +50,9 @@ jobs:
             pnpm --version
 
             echo "==> Installing dependencies"
-            pnpm install --frozen-lockfile
+            # CI=true: there is no TTY over SSH, so pnpm must never stop to
+            # ask before recreating node_modules (ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY).
+            CI=true pnpm install --frozen-lockfile
 
             echo "==> Building application"
             pnpm run build
