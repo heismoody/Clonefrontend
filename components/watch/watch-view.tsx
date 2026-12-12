@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Play, X } from "lucide-react";
@@ -8,10 +8,16 @@ import { getSeasonDetailsAction } from "@/app/actions/tmdb";
 import { getImageUrl } from "@/lib/tmdb/image";
 import { cn } from "@/lib/utils";
 import type { MediaType } from "@/lib/player/provider";
+import { recordProgress, resumePosition } from "@/lib/progress/progress";
+import {
+  getProgressEntries,
+  updateProgressEntries,
+} from "@/lib/progress/store";
 import {
   PlayerUnavailable,
   type MediaSummary,
 } from "@/components/watch/player-unavailable";
+import { AdBanner } from "@/components/ads/ad-banner";
 
 /**
  * Fallback timeout: if the Vidbolt `ready` postMessage never arrives within
@@ -20,6 +26,12 @@ import {
 const LOAD_TIMEOUT_MS = 20_000;
 
 const VIDBOLT_ORIGIN = "https://vidbolt.pro";
+
+/** Save progress at most this often during playback. */
+const SAVE_INTERVAL_SECONDS = 15;
+
+const isPlaybackSeconds = (v: unknown): v is number =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0;
 
 // ─── Vidbolt postMessage types ───────────────────────────────────────────────
 
@@ -176,6 +188,8 @@ export function WatchView({
           />
         </div>
 
+        <AdBanner className="shrink-0 border-t border-border bg-background py-2" />
+
         {/* Mobile Episode List (Horizontal) */}
         {type === "tv" && seasonData && (
           <div className="lg:hidden h-32 border-t border-border bg-background overflow-x-auto flex items-center px-4 gap-4 scrollbar-hide">
@@ -301,6 +315,70 @@ function PlayerStage({
     () => false  // server + hydration pass
   );
 
+  // ── Continue Watching: resume and record progress ─────────────────────────
+
+  // Read on the client at mount (and on retry), so every entry point resumes.
+  const playerSrc = useMemo(() => {
+    if (!embedUrl || !isMounted) return null;
+    const startAt = resumePosition(getProgressEntries(), {
+      id,
+      type,
+      season: season ?? null,
+      episode: episode ?? null,
+    });
+    if (startAt === null) return embedUrl;
+    const url = new URL(embedUrl);
+    url.searchParams.set("startAt", String(startAt));
+    return url.toString();
+    // `attempt` re-reads progress when the player is retried.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [embedUrl, isMounted, id, type, season, episode, attempt]);
+
+  const playback = useRef({ time: 0, duration: 0, lastSaved: 0, finished: false });
+
+  const saveProgress = useCallback(
+    (ended = false) => {
+      const state = playback.current;
+      if (!media || state.finished) return;
+      if (ended) state.finished = true;
+      state.lastSaved = state.time;
+      updateProgressEntries((entries) =>
+        recordProgress(
+          entries,
+          {
+            id,
+            type,
+            title: media.title,
+            backdropPath: media.backdropPath,
+            season: season ?? null,
+            episode: episode ?? null,
+            position: ended ? state.duration : state.time,
+            duration: state.duration,
+            ended,
+            seasons: media.seasons,
+          },
+          Date.now()
+        )
+      );
+    },
+    [id, type, season, episode, media]
+  );
+
+  // Flush when the tab hides or closes, and when leaving the player.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") saveProgress();
+    };
+    const onPageHide = () => saveProgress();
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", onPageHide);
+      saveProgress();
+    };
+  }, [saveProgress]);
+
   // ── Vidbolt postMessage listener ──────────────────────────────────────────
 
   const handleMessage = useCallback((event: MessageEvent) => {
@@ -312,6 +390,26 @@ function PlayerStage({
       case "ready":
         // Stream manifest is ready — clear the loading spinner.
         setPhase("ready");
+        break;
+
+      case "timeupdate": {
+        if (!isPlaybackSeconds(data.time)) break;
+        const state = playback.current;
+        state.time = data.time;
+        if (Math.abs(state.time - state.lastSaved) >= SAVE_INTERVAL_SECONDS) {
+          saveProgress();
+        }
+        break;
+      }
+
+      case "durationchange":
+        if (isPlaybackSeconds(data.duration)) {
+          playback.current.duration = data.duration;
+        }
+        break;
+
+      case "pause":
+        saveProgress();
         break;
 
       case "mobile-panel": {
@@ -328,13 +426,13 @@ function PlayerStage({
       }
 
       case "ended":
-        // Could auto-advance to next episode here in future.
+        saveProgress(true);
         break;
 
       default:
         break;
     }
-  }, []);
+  }, [saveProgress]);
 
   useEffect(() => {
     window.addEventListener("message", handleMessage);
@@ -409,12 +507,12 @@ function PlayerStage({
         </div>
       )}
 
-      {isMounted && (
+      {playerSrc && (
         <iframe
           key={attempt}
           ref={iframeRef}
           id="vidbolt-player"
-          src={embedUrl}
+          src={playerSrc}
           title={media ? `${media.title} player` : "Video player"}
           className="absolute inset-0 w-full h-full border-0"
           allowFullScreen

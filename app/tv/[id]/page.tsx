@@ -10,6 +10,9 @@ import {
 } from "@/lib/tmdb/client";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { orNotFound, parseTmdbId } from "@/lib/tmdb/not-found";
+import { AdBanner } from "@/components/ads/ad-banner";
+import { NativeAd } from "@/components/ads/native-ad";
 
 export default async function TVDetailsPage({
   params,
@@ -17,17 +20,19 @@ export default async function TVDetailsPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const tvId = parseInt(id);
+  const tvId = parseTmdbId(id);
 
-  if (isNaN(tvId)) {
+  if (tvId === null) {
     notFound();
   }
 
-  const [tv, similar, credits] = await Promise.all([
-    getTVDetails(tvId),
-    getSimilarTVShows(tvId),
-    getTVCredits(tvId),
-  ]);
+  const [tv, similar, credits] = await orNotFound(
+    Promise.all([
+      getTVDetails(tvId),
+      getSimilarTVShows(tvId),
+      getTVCredits(tvId),
+    ])
+  );
 
   const cast = credits.cast.slice(0, 10);
   const creators = tv.created_by || [];
@@ -183,6 +188,7 @@ export default async function TVDetailsPage({
               </div>
             )}
           </div>
+          <AdBanner className="mt-16" />
           {/* Similar Shows */}
           {similar.results.length > 0 && (
             <section className="mt-16 mb-16">
@@ -194,6 +200,8 @@ export default async function TVDetailsPage({
               </div>
             </section>
           )}
+
+          <NativeAd className="mb-16" />
         </div>
 
         {/* JSON-LD Structured Data */}

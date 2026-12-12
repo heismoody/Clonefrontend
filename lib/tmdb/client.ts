@@ -18,7 +18,21 @@ if (!API_KEY || !BASE_URL) {
   throw new Error("TMDB API configuration is missing");
 }
 
-async function fetchTMDB<T>(endpoint: string): Promise<T> {
+export class TMDBError extends Error {
+  constructor(
+    readonly httpStatus: number,
+    /** TMDB's own code, e.g. 22 invalid page, 25 rate limited, 34 not found. */
+    readonly code: number | null,
+    message: string
+  ) {
+    super(message);
+    this.name = "TMDBError";
+  }
+}
+
+const RATE_LIMIT_RETRY_MS = 1_000;
+
+async function fetchTMDB<T>(endpoint: string, retried = false): Promise<T> {
   const url = `${BASE_URL}${endpoint}${
     endpoint.includes("?") ? "&" : "?"
   }api_key=${API_KEY}`;
@@ -27,12 +41,32 @@ async function fetchTMDB<T>(endpoint: string): Promise<T> {
     next: { revalidate: 3600 }, // Cache for 1 hour
   });
 
+  if (response.status === 429 && !retried) {
+    await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_RETRY_MS));
+    return fetchTMDB<T>(endpoint, true);
+  }
+
   if (!response.ok) {
-    throw new Error(`TMDB API error: ${response.statusText}`);
+    const body = (await response.json().catch(() => null)) as {
+      status_code?: number;
+      status_message?: string;
+    } | null;
+    throw new TMDBError(
+      response.status,
+      body?.status_code ?? null,
+      `TMDB API error ${response.status}: ${body?.status_message ?? response.statusText}`
+    );
   }
 
   return response.json();
 }
+
+// Discover
+export const discoverTitles = (
+  type: "movie" | "tv",
+  query: URLSearchParams
+) =>
+  fetchTMDB<TMDBResponse<Movie | TVShow>>(`/discover/${type}?${query.toString()}`);
 
 // Movies
 export const getPopularMovies = () =>
@@ -43,6 +77,9 @@ export const getNowPlayingMovies = () =>
 
 export const getUpcomingMovies = () =>
   fetchTMDB<TMDBResponse<Movie>>("/movie/upcoming?language=en-US&page=1");
+
+export const getTopRatedMovies = () =>
+  fetchTMDB<TMDBResponse<Movie>>("/movie/top_rated?language=en-US&page=1");
 
 export const getMovieDetails = (id: number) =>
   fetchTMDB<MovieDetails>(`/movie/${id}?language=en-US`);

@@ -4,5 +4,8 @@ Disallow: /api/
 Disallow: /dashboard/
 Disallow: /login
 Disallow: /register
+# Filter combinations and player pages (/watch?...) multiply endlessly and
+# add no unique content for search; every URL with a query string is skipped.
+Disallow: /*?
 
 Sitemap: https://watchflicks.live/sitemap.xml

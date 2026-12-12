@@ -37,6 +37,13 @@ export function MobileNav() {
               Home
             </Link>
             <Link
+              href="/movies"
+              className="text-lg font-medium hover:text-primary transition-colors"
+              onClick={() => setOpen(false)}
+            >
+              Movies
+            </Link>
+            <Link
               href="/tv"
               className="text-lg font-medium hover:text-primary transition-colors"
               onClick={() => setOpen(false)}

@@ -3,6 +3,9 @@
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Autoplay, EffectFade, Pagination } from "swiper/modules";
 import { getImageUrl } from "@/lib/tmdb/image";
+import { AdBanner } from "@/components/ads/ad-banner";
+import { hasBannerAds } from "@/lib/ads/config";
+import { cn } from "@/lib/utils";
 import type { Movie } from "@/lib/tmdb/types";
 import "swiper/css";
 import "swiper/css/effect-fade";
@@ -13,6 +16,9 @@ interface HeroCarouselProps {
 }
 
 export function HeroCarousel({ movies }: HeroCarouselProps) {
+  // With a banner, the slide text and the pagination dots move up to clear it.
+  const withAd = hasBannerAds();
+
   return (
     <div className="relative h-[90vh] mb-12">
       <Swiper
@@ -28,7 +34,10 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
           dynamicBullets: true,
         }}
         loop={true}
-        className="h-full w-full"
+        className={cn(
+          "h-full w-full",
+          withAd && "[--swiper-pagination-bottom:96px] md:[--swiper-pagination-bottom:136px]",
+        )}
       >
         {movies.slice(0, 5).map((movie) => (
           <SwiperSlide key={movie.id}>
@@ -44,7 +53,12 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
               />
               <div className="absolute inset-0 bg-black/40" />
               <div className="absolute inset-0 gradient-overlay" />
-              <div className="relative container mx-auto px-4 h-full flex items-end pb-24">
+              <div
+                className={cn(
+                  "relative container mx-auto px-4 h-full flex items-end",
+                  withAd ? "pb-32 md:pb-44" : "pb-24",
+                )}
+              >
                 <div className="max-w-3xl animate-slide-up">
                   <div className="flex items-center space-x-4 mb-4 text-sm md:text-base font-medium">
                     <span className="px-2 py-1 bg-primary text-white rounded text-xs uppercase tracking-wider">
@@ -84,6 +98,8 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
           </SwiperSlide>
         ))}
       </Swiper>
+
+      {withAd && <AdBanner className="absolute inset-x-0 bottom-4 z-10 px-4" />}
     </div>
   );
 }

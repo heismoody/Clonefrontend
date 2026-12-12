@@ -5,11 +5,14 @@ import { ArrowLeft, Download, Film, RotateCw } from "lucide-react";
 import { TrailerModal } from "@/components/media/trailer-modal";
 import { DownloadModal } from "@/components/media/download-modal";
 import type { MediaType } from "@/lib/player/provider";
+import type { SeasonInfo } from "@/lib/progress/progress";
 
 export interface MediaSummary {
   title: string;
   backdropPath: string | null;
   imdbId: string | null;
+  /** TV only: lets finished episodes advance to the next one. */
+  seasons?: SeasonInfo[];
 }
 
 interface PlayerUnavailableProps {

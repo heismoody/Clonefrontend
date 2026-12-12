@@ -10,6 +10,9 @@ import {
   getMovieCredits,
 } from "@/lib/tmdb/client";
 import { notFound } from "next/navigation";
+import { orNotFound, parseTmdbId } from "@/lib/tmdb/not-found";
+import { AdBanner } from "@/components/ads/ad-banner";
+import { NativeAd } from "@/components/ads/native-ad";
 
 export default async function MovieDetailsPage({
   params,
@@ -17,17 +20,19 @@ export default async function MovieDetailsPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const movieId = parseInt(id);
+  const movieId = parseTmdbId(id);
 
-  if (isNaN(movieId)) {
+  if (movieId === null) {
     notFound();
   }
 
-  const [movie, similar, credits] = await Promise.all([
-    getMovieDetails(movieId),
-    getSimilarMovies(movieId),
-    getMovieCredits(movieId),
-  ]);
+  const [movie, similar, credits] = await orNotFound(
+    Promise.all([
+      getMovieDetails(movieId),
+      getSimilarMovies(movieId),
+      getMovieCredits(movieId),
+    ])
+  );
 
   const director = credits.crew.find((person) => person.job === "Director");
   const cast = credits.cast.slice(0, 10);
@@ -35,7 +40,7 @@ export default async function MovieDetailsPage({
   return (
     <>
       <Header />
-      <main className="min-h-screen bg-background -mt-16">
+      <main className="min-h-screen bg-background -mt-20">
         {/* Hero Section */}
         <div className="relative h-[90vh]">
           <div
@@ -191,6 +196,8 @@ export default async function MovieDetailsPage({
             )}
           </section>
 
+          <AdBanner />
+
           {/* Similar Movies */}
           {similar.results.length > 0 && (
             <section>
@@ -202,6 +209,8 @@ export default async function MovieDetailsPage({
               </div>
             </section>
           )}
+
+          <NativeAd />
         </div>
       </main>
     </>

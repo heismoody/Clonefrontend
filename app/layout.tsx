@@ -4,6 +4,7 @@ import "./globals.css";
 import { Providers } from "@/components/providers/providers";
 import { MobileAppBanner } from "@/components/mobile-app-banner";
 import Script from "next/script";
+import { AdScripts } from "@/components/ads/ad-scripts";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -94,6 +95,7 @@ export default function RootLayout({
         <Providers>
           <MobileAppBanner />
           {children}
+          <AdScripts />
         </Providers>
       </body>
     </html>

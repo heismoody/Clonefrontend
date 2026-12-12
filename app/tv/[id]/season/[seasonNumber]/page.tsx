@@ -6,6 +6,7 @@ import {
 } from "@/lib/tmdb/client";
 import { notFound } from "next/navigation";
 import { Tooltip } from "@/components/ui/tooltip";
+import { orNotFound, parseTmdbId } from "@/lib/tmdb/not-found";
 
 export default async function SeasonDetailsPage({
   params,
@@ -13,24 +14,27 @@ export default async function SeasonDetailsPage({
   params: Promise<{ id: string; seasonNumber: string }>;
 }) {
   const { id, seasonNumber } = await params;
-  const tvId = parseInt(id);
-  const seasonNumberInt = parseInt(seasonNumber);
+  const tvId = parseTmdbId(id);
+  // Season 0 is TMDB's "Specials".
+  const seasonNumberInt = parseTmdbId(seasonNumber, 0);
 
-  if (isNaN(tvId) || isNaN(seasonNumberInt)) {
+  if (tvId === null || seasonNumberInt === null) {
     notFound();
   }
 
-  const [season, credits] = await Promise.all([
-    getSeasonDetails(tvId, seasonNumberInt),
-    getSeasonCredits(tvId, seasonNumberInt),
-  ]);
+  const [season, credits] = await orNotFound(
+    Promise.all([
+      getSeasonDetails(tvId, seasonNumberInt),
+      getSeasonCredits(tvId, seasonNumberInt),
+    ])
+  );
 
   const cast = credits.cast.slice(0, 10);
 
   return (
     <>
       <Header />
-      <main className="min-h-screen bg-background -mt-16">
+      <main className="min-h-screen bg-background -mt-20">
         {/* Hero Backdrop */}
         <div className="relative h-[60vh] mb-8">
           <div

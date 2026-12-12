@@ -37,6 +37,10 @@ async function getMediaSummary(
       title: show.name,
       backdropPath: show.backdrop_path,
       imdbId: show.external_ids?.imdb_id ?? null,
+      seasons: (show.seasons ?? []).map((s) => ({
+        season_number: s.season_number,
+        episode_count: s.episode_count,
+      })),
     };
   } catch {
     // Details only dress the page; never block playback on them.
