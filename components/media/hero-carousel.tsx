@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Autoplay, EffectFade, Pagination } from "swiper/modules";
 import { getImageUrl } from "@/lib/tmdb/image";
@@ -16,8 +17,9 @@ interface HeroCarouselProps {
 }
 
 export function HeroCarousel({ movies }: HeroCarouselProps) {
-  // With a banner, the slide text and the pagination dots move up to clear it.
-  const withAd = hasBannerAds();
+  // With a banner, the slide text and the pagination dots move up to clear it;
+  // if the banner is blocked or empty, they drop back to their usual place.
+  const [withAd, setWithAd] = useState(hasBannerAds);
 
   return (
     <div className="relative h-[90vh] mb-12">
@@ -99,7 +101,12 @@ export function HeroCarousel({ movies }: HeroCarouselProps) {
         ))}
       </Swiper>
 
-      {withAd && <AdBanner className="absolute inset-x-0 bottom-4 z-10 px-4" />}
+      {withAd && (
+        <AdBanner
+          className="absolute inset-x-0 bottom-4 z-10 px-4"
+          onEmpty={() => setWithAd(false)}
+        />
+      )}
     </div>
   );
 }
