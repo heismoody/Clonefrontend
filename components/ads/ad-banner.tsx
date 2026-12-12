@@ -1,20 +1,40 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { adsConfig, hasBannerAds, type BannerUnit } from "@/lib/ads/config";
 import { cn } from "@/lib/utils";
 
 const DESKTOP_QUERY = "(min-width: 768px)";
 
+declare global {
+  interface Window {
+    atOptions?: Record<string, unknown>;
+  }
+}
+
 /**
- * Adsterra banner ads read one global `atOptions` object, so two banners on a
- * page would overwrite each other. Each banner therefore runs in its own
- * srcdoc iframe: same origin as the page (Adsterra can still see which site
- * it is on), but with its own globals.
+ * Adsterra banners are embedded the way Adsterra's own snippet does it:
+ * set the global `atOptions`, then run the invoke script, which draws the ad
+ * next to itself. Because `atOptions` is one global, banners load one at a
+ * time: the next starts only after the previous script has run.
  */
-function bannerDocument({ key, src, width, height }: BannerUnit): string {
-  const options = JSON.stringify({ key, format: "iframe", height, width, params: {} });
-  return `<!doctype html><html><head><style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style></head><body><script>atOptions=${options};</script><script data-cfasync="false" src="${src}"></script></body></html>`;
+let queue: Promise<void> = Promise.resolve();
+
+function loadBanner(host: HTMLElement, { key, src, width, height }: BannerUnit): void {
+  queue = queue.then(
+    () =>
+      new Promise<void>((resolve) => {
+        if (!host.isConnected) return resolve();
+        window.atOptions = { key, format: "iframe", height, width, params: {} };
+        const script = document.createElement("script");
+        script.src = src;
+        script.dataset.cfasync = "false";
+        script.onload = script.onerror = () => resolve();
+        // Never let one stuck script hold back every other banner.
+        setTimeout(resolve, 5000);
+        host.appendChild(script);
+      }),
+  );
 }
 
 /** Picks the unit for this screen: the phone unit below 768px, else the leaderboard. */
@@ -31,7 +51,6 @@ function pickUnit(isDesktop: boolean): BannerUnit | null {
  */
 export function AdBanner({ className }: { className?: string }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const [unit, setUnit] = useState<BannerUnit | null>(null);
   const configured = hasBannerAds();
 
   useEffect(() => {
@@ -42,12 +61,16 @@ export function AdBanner({ className }: { className?: string }) {
       ([entry]) => {
         if (!entry.isIntersecting) return;
         observer.disconnect();
-        setUnit(pickUnit(window.matchMedia(DESKTOP_QUERY).matches));
+        const unit = pickUnit(window.matchMedia(DESKTOP_QUERY).matches);
+        if (unit) loadBanner(el, unit);
       },
       { rootMargin: "300px 0px" },
     );
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      el.replaceChildren();
+    };
   }, [configured]);
 
   if (!configured) return null;
@@ -70,18 +93,7 @@ export function AdBanner({ className }: { className?: string }) {
           mobile ? "h-[50px] w-[320px]" : "h-[90px] w-[728px]",
           leaderboard && "md:h-[90px] md:w-[728px]",
         )}
-      >
-        {unit && (
-          <iframe
-            title="Advertisement"
-            srcDoc={bannerDocument(unit)}
-            width={unit.width}
-            height={unit.height}
-            scrolling="no"
-            className="block border-0"
-          />
-        )}
-      </div>
+      />
     </aside>
   );
 }
